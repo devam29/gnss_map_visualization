@@ -1,798 +1,468 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>GNSS Station Analysis</title>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>European GNSS Heavy-Precipitation Map | Dev Shree Saini</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
     <style>
         :root {
-            --primary-color: #1f77b4;
-            --secondary-color: #2e2e2e;
-            --success-color: #2ca02c;
-            --danger-color: #d62728;
-            --warning-color: #9467bd;
-            --light-gray: #f8f9fa;
-            --dark-gray: #343a40;
+            --bg: #08111f;
+            --panel: rgba(12, 22, 38, 0.94);
+            --card: rgba(20, 34, 56, 0.92);
+            --text: #eff4fb;
+            --text-2: #cbd5e1;
+            --muted: #8fa2b8;
+            --accent: #38a3d8;
+            --border: rgba(105, 155, 196, 0.25);
         }
-        
-        body {
-            margin: 0;
-            padding: 0;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background-color: var(--light-gray);
-            touch-action: manipulation;
+
+        * { box-sizing: border-box; }
+        html, body {
+            margin: 0; padding: 0; height: 100%; width: 100%; overflow: hidden;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg); color: var(--text);
         }
-        
-        #map { 
-            width: 100%; 
-            height: 100vh; 
-            background-color: #f0f0f0;
+
+        #map { width: 100%; height: 100%; background: #0a1424; }
+
+        /* Left floating filter card */
+        #controls {
+            position: absolute; top: 14px; left: 14px; z-index: 900;
+            width: 280px; padding: 14px 16px;
+            background: var(--panel); border: 1px solid var(--border);
+            border-radius: 12px; backdrop-filter: blur(12px);
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+            transition: transform 0.25s ease;
         }
-        
-        #control-container {
-            margin: 10px;
-            padding: 15px;
-            background-color: rgba(255, 255, 255, 0.95);
-            border-radius: 10px;
-            width: 280px;
-            position: absolute;
-            top: 10px;
-            right: 10px;
-            z-index: 1000;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-            border: 1px solid #e0e0e0;
-            transition: all 0.3s ease;
-            backdrop-filter: blur(2px);
+        #controls.collapsed { transform: translateX(calc(-100% - 14px)); }
+
+        #controls-toggle {
+            position: absolute; top: 14px; left: 14px; z-index: 890;
+            padding: 8px 12px; border-radius: 999px;
+            background: var(--panel); border: 1px solid var(--border);
+            color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer;
+            box-shadow: 0 6px 18px rgba(0,0,0,0.3);
         }
-        
-        #control-container.collapsed {
-            transform: translateX(calc(100% - 40px));
-            opacity: 0.9;
+
+        .ctrl-head {
+            display: flex; align-items: center; justify-content: space-between;
+            margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border);
         }
-        
-        #control-toggle {
-            position: absolute;
-            left: -30px;
-            top: 10px;
-            background: white;
-            border: 1px solid #ddd;
-            border-radius: 50%;
-            width: 30px;
-            height: 30px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-            z-index: 1001;
-            font-size: 18px;
+        .ctrl-title { font-family: 'Space Grotesk', sans-serif; font-size: 14px; font-weight: 700; margin: 0; }
+        .ctrl-hide {
+            background: transparent; border: none; color: var(--muted);
+            font-size: 18px; line-height: 1; cursor: pointer; padding: 0 4px;
         }
-        
-        #loading {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            background: rgba(255, 255, 255, 0.95);
-            padding: 30px;
-            border-radius: 10px;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-            z-index: 500;
-            text-align: center;
-            max-width: 80%;
-            backdrop-filter: blur(2px);
+        .ctrl-hide:hover { color: var(--text); }
+
+        .ctrl-stats {
+            font-family: 'Space Mono', monospace; font-size: 11px; color: var(--accent);
+            background: rgba(56, 163, 216, 0.12); border: 1px solid var(--border);
+            border-radius: 6px; padding: 6px 8px; margin-bottom: 10px;
         }
-        
-        .control-title {
-            font-size: 16px;
-            font-weight: 600;
-            margin-bottom: 12px;
-            color: var(--secondary-color);
-            border-bottom: 1px solid #eee;
-            padding-bottom: 8px;
-        }
-        
-        label {
-            font-weight: 500;
-            margin-bottom: 6px;
-            display: block;
-            color: var(--dark-gray);
-            font-size: 13px;
-        }
-        
+
+        label { display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin: 8px 0 4px; text-transform: uppercase; letter-spacing: 0.05em; }
         select, input[type="text"] {
-            width: 100%;
-            margin-bottom: 12px;
-            padding: 10px 12px;
-            border-radius: 6px;
-            border: 1px solid #ddd;
-            background-color: white;
-            font-size: 14px;
-            -webkit-appearance: none;
+            width: 100%; padding: 7px 10px; border-radius: 7px;
+            border: 1px solid var(--border); background: var(--card); color: var(--text);
+            font-size: 13px; font-family: inherit; outline: none;
         }
-        
-        input[type="range"] {
-            width: 100%;
-            margin-bottom: 15px;
-            height: 8px;
+        select:focus, input[type="text"]:focus { border-color: var(--accent); }
+        input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 6px; cursor: pointer; }
+        .slider-row { display: flex; justify-content: space-between; align-items: center; }
+        .slider-val { font-family: 'Space Mono', monospace; font-size: 12px; color: var(--text); }
+
+        .basemap-row { display: flex; gap: 6px; margin-top: 8px; }
+        .bm-btn {
+            flex: 1; padding: 5px 8px; border-radius: 6px; font-size: 11px; font-weight: 600;
+            border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer;
         }
-        
-        #slider-value {
-            font-weight: 600;
-            color: var(--primary-color);
-            font-size: 13px;
+        .bm-btn.active { background: var(--accent); color: #08111f; border-color: var(--accent); }
+
+        .search-results {
+            max-height: 120px; overflow-y: auto; margin-top: 4px;
+            background: var(--card); border: 1px solid var(--border); border-radius: 6px;
+            display: none;
         }
-        
-        .chart-container {
-            width: 100%;
-            height: 140px;
-            margin-bottom: 10px;
-            background-color: white;
-            border-radius: 6px;
-            padding: 8px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        .search-results.open { display: block; }
+        .search-item {
+            padding: 6px 10px; font-size: 12px; cursor: pointer;
+            display: flex; justify-content: space-between; color: var(--text-2);
         }
-        
-        .popup-content {
-            width: 95%;
-            max-width: 650px;
-            padding: 12px;
-            background-color: rgba(255, 255, 255, 0.98);
-            border-radius: 10px;
-            max-height: 80vh;
-            overflow-y: auto;
-            -webkit-overflow-scrolling: touch;
-            backdrop-filter: blur(2px);
+        .search-item:hover { background: rgba(56, 163, 216, 0.18); color: var(--text); }
+
+        /* Right-hand station inspector drawer */
+        #drawer {
+            position: absolute; top: 14px; right: 14px; bottom: 14px; z-index: 950;
+            width: min(460px, calc(100vw - 28px));
+            background: var(--panel); border: 1px solid var(--border);
+            border-radius: 14px; backdrop-filter: blur(14px);
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+            display: flex; flex-direction: column; overflow: hidden;
+            transform: translateX(calc(100% + 24px));
+            transition: transform 0.25s ease;
         }
-        
-        .popup-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 12px;
-            padding-bottom: 8px;
-            border-bottom: 1px solid #eee;
+        #drawer.open { transform: translateX(0); }
+
+        .drawer-head {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 14px 16px; border-bottom: 1px solid var(--border);
         }
-        
-        .popup-title {
-            margin: 0;
-            font-size: 18px;
-            font-weight: 600;
-            color: var(--secondary-color);
+        .drawer-title { font-family: 'Space Grotesk', sans-serif; font-size: 17px; font-weight: 700; margin: 0; }
+        .drawer-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+        .drawer-close {
+            background: transparent; border: 1px solid var(--border); border-radius: 8px;
+            color: var(--text); width: 30px; height: 30px; font-size: 18px; cursor: pointer;
+            display: inline-flex; align-items: center; justify-content: center;
         }
-        
-        .station-info {
-            margin-bottom: 12px;
-            font-size: 13px;
-            line-height: 1.5;
-            color: var(--dark-gray);
+        .drawer-close:hover { border-color: var(--accent); color: var(--accent); }
+
+        .drawer-body { padding: 14px 16px; overflow-y: auto; flex: 1; }
+
+        .kpi-row {
+            display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px;
         }
-        
-        .station-info strong {
-            color: var(--secondary-color);
+        .kpi {
+            background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+            padding: 8px 6px; text-align: center;
         }
-        
-        .close-btn {
-            cursor: pointer;
-            font-size: 22px;
-            font-weight: bold;
-            color: #777;
-            line-height: 1;
-            padding: 0 5px;
+        .kpi-v { font-family: 'Space Mono', monospace; font-size: 14px; font-weight: 700; color: var(--accent); }
+        .kpi-l { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin-top: 2px; }
+
+        .chart-card {
+            background: #ffffff; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px;
+            height: 132px;
         }
-        
+
+        /* Legend */
         .map-legend {
-            background: rgba(255, 255, 255, 0.9);
-            padding: 8px;
-            border-radius: 5px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-            font-size: 12px;
-            line-height: 1.3;
+            background: var(--panel); color: var(--text); border: 1px solid var(--border);
+            padding: 8px 11px; border-radius: 9px; font-size: 11px; line-height: 1.4;
+            backdrop-filter: blur(8px);
         }
-        .map-legend ul {
-            list-style: none;
-            padding: 0;
-            margin: 5px 0 0;
+        .legend-bar {
+            width: 120px; height: 8px; border-radius: 999px; margin: 5px 0 3px;
+            background: linear-gradient(90deg, #ef4444, #eab308, #22c55e);
         }
-        .map-legend li {
-            display: flex;
-            align-items: center;
-            margin-bottom: 3px;
+        .legend-ends { display: flex; justify-content: space-between; font-family: 'Space Mono', monospace; font-size: 10px; color: var(--muted); }
+
+        /* Loading overlay */
+        #loading {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            z-index: 1000; background: var(--panel); border: 1px solid var(--border);
+            padding: 16px 22px; border-radius: 10px; text-align: center;
+            font-size: 13px; color: var(--text); box-shadow: 0 10px 28px rgba(0,0,0,0.4);
         }
-        .map-legend li span {
-            width: 12px;
-            height: 12px;
-            display: inline-block;
-            margin-right: 5px;
-            border-radius: 2px;
-        }
-        
-        @media (max-width: 768px) {
-            #control-container {
-                width: 260px;
-                padding: 12px;
-            }
-            
-            .chart-container {
-                height: 120px;
-                padding: 6px;
-            }
-            
-            .popup-content {
-                width: 90vw;
-                padding: 10px;
-            }
-            
-            .popup-title {
-                font-size: 16px;
-            }
-            
-            .station-info {
-                font-size: 12px;
-            }
-            
-            select, input[type="text"] {
-                padding: 8px 10px;
-                font-size: 13px;
-            }
-        }
-        
-        @media (max-width: 480px) {
-            #control-container {
-                width: 85vw;
-                padding: 10px;
-                margin: 5px;
-            }
-            
-            .control-title {
-                font-size: 15px;
-            }
-            
-            label, select, input[type="text"], #slider-value {
-                font-size: 12px;
-            }
-            
-            .chart-container {
-                height: 100px;
-            }
-            
-            .popup-content {
-                width: 92vw;
-                max-height: 70vh;
-            }
-            
-            #control-toggle {
-                width: 28px;
-                height: 28px;
-                left: -28px;
-                font-size: 16px;
-            }
-            
-            #loading {
-                width: 90vw;
-                padding: 20px;
-            }
-            
-            #loading h3 {
-                font-size: 16px;
-                margin: 10px 0;
-            }
-            
-            #loading p {
-                font-size: 13px;
-            }
+
+        .leaflet-control-zoom { margin-top: 14px !important; margin-right: 14px !important; }
+        @media (max-width: 640px) {
+            #controls { width: 240px; }
+            .kpi-row { grid-template-columns: repeat(2, 1fr); }
         }
     </style>
 </head>
 <body>
-    <div id="loading">
-        <div class="spinner"></div>
-        <h3>Loading GNSS Station Data</h3>
-        <p>Please wait while we load the station information...</p>
-    </div>
-    
-    <div id="control-container">
-        <div id="control-toggle">☰</div>
-        <div class="control-title">Station Filter</div>
-        <label for="searchInput">Search Station:</label>
-        <input type="text" id="searchInput" placeholder="Enter station name..." autocapitalize="off" autocorrect="off">
-        
-        <label for="metricSelect">Performance Metric:</label>
+    <div id="loading">Loading European GNSS stations&hellip;</div>
+    <button type="button" id="controls-toggle">Filters</button>
+
+    <aside id="controls">
+        <div class="ctrl-head">
+            <h1 class="ctrl-title">GNSS Station Explorer</h1>
+            <button type="button" class="ctrl-hide" id="ctrl-hide" aria-label="Hide filters">&times;</button>
+        </div>
+        <div class="ctrl-stats" id="ctrl-stats">Loading&hellip;</div>
+
+        <label for="searchInput">Find Station</label>
+        <input type="text" id="searchInput" placeholder="Type station ID (e.g. ZIMM, 0BOR)..." autocomplete="off">
+        <div class="search-results" id="searchResults"></div>
+
+        <label for="metricSelect">Metric</label>
         <select id="metricSelect">
-            <option value="F1">F1 Score</option>
-            <option value="TFR">True Failure Rate</option>
-            <option value="FFR">False Failure Rate</option>
-            <option value="MFR">Missed Failure Rate</option>
-            <option value="FRI">Failure Rate Index</option>
+            <option value="F1">F1 Score (higher is better)</option>
+            <option value="TFR">True Detection Rate (TFR)</option>
+            <option value="FFR">False Alarm Rate (FFR)</option>
+            <option value="MFR">Missed Event Rate (MFR)</option>
+            <option value="FRI">Failure Rate Index (FRI)</option>
             <option value="Count">Event Count</option>
         </select>
 
-        <label for="valueSlider">Display Threshold: ≤ <span id="slider-value">1.00</span></label>
-        <input type="range" min="0" max="1" value="1" step="0.01" id="valueSlider">
-    </div>
+        <div class="slider-row">
+            <label for="valueSlider" id="sliderLabel" style="margin:8px 0 2px;">Min F1</label>
+            <span class="slider-val" id="slider-value">0.00</span>
+        </div>
+        <input type="range" min="0" max="1" value="0" step="0.02" id="valueSlider">
+
+        <label>Basemap</label>
+        <div class="basemap-row">
+            <button type="button" class="bm-btn active" data-bm="dark">Dark</button>
+            <button type="button" class="bm-btn" data-bm="light">Light</button>
+            <button type="button" class="bm-btn" data-bm="sat">Satellite</button>
+        </div>
+    </aside>
+
+    <aside id="drawer" aria-label="Station details">
+        <div class="drawer-head">
+            <div>
+                <h2 class="drawer-title" id="d-title">Station</h2>
+                <div class="drawer-sub" id="d-sub">Click any station on the map</div>
+            </div>
+            <button type="button" class="drawer-close" id="drawer-close" aria-label="Close station panel">&times;</button>
+        </div>
+        <div class="drawer-body" id="drawer-body"></div>
+    </aside>
 
     <div id="map"></div>
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/papaparse@5.3.2/papaparse.min.js"></script>
-
     <script>
-    // Initialize map with satellite background
-    const map = L.map('map').setView([46.8, 8.3], 7);
-    
-    // Add satellite tile layer (Esri World Imagery)
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-        attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community',
-        maxZoom: 19
-    }).addTo(map);
-    
-    // Optional: Add a subtle base map under the satellite for better context
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-        opacity: 0.3,
-        maxZoom: 19
-    }).addTo(map);
+    const map = L.map('map', { zoomControl: false }).setView([51.5, 10.5], 4);
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+    const basemaps = {
+        dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; OpenStreetMap &copy; CARTO', maxZoom: 18
+        }),
+        light: L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; OpenStreetMap &copy; CARTO', maxZoom: 18
+        }),
+        sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            attribution: '&copy; Esri', maxZoom: 18
+        })
+    };
+    let currentBasemap = basemaps.dark.addTo(map);
+
+    document.querySelectorAll('.bm-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.bm-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            map.removeLayer(currentBasemap);
+            currentBasemap = basemaps[btn.dataset.bm].addTo(map);
+        });
+    });
 
     const markerGroup = L.layerGroup().addTo(map);
     let stationData = [];
-    let currentPopup = null;
     let allCharts = [];
-    let isControlExpanded = true;
-    let lastShownStation = null;
 
-    // DOM elements
-    const slider = document.getElementById("valueSlider");
-    const sliderValueDisplay = document.getElementById("slider-value");
-    const metricSelect = document.getElementById("metricSelect");
-    const loadingElement = document.getElementById("loading");
-    const searchInput = document.getElementById("searchInput");
-    const controlContainer = document.getElementById("control-container");
-    const controlToggle = document.getElementById("control-toggle");
+    const controls = document.getElementById('controls');
+    const controlsToggle = document.getElementById('controls-toggle');
+    document.getElementById('ctrl-hide').addEventListener('click', () => controls.classList.add('collapsed'));
+    controlsToggle.addEventListener('click', () => controls.classList.remove('collapsed'));
 
-    // Create custom legend control
-    const legend = L.control({position: 'bottomleft'});
-    legend.onAdd = function() {
+    const drawer = document.getElementById('drawer');
+    const drawerBody = document.getElementById('drawer-body');
+    const dTitle = document.getElementById('d-title');
+    const dSub = document.getElementById('d-sub');
+    document.getElementById('drawer-close').addEventListener('click', () => drawer.classList.remove('open'));
+
+    const slider = document.getElementById('valueSlider');
+    const sliderValueDisplay = document.getElementById('slider-value');
+    const sliderLabel = document.getElementById('sliderLabel');
+    const metricSelect = document.getElementById('metricSelect');
+    const loadingElement = document.getElementById('loading');
+    const ctrlStats = document.getElementById('ctrl-stats');
+    const searchInput = document.getElementById('searchInput');
+    const searchResults = document.getElementById('searchResults');
+
+    const HIGHER_IS_BETTER = new Set(['F1', 'TFR', 'Count']);
+
+    const legend = L.control({ position: 'bottomleft' });
+    legend.onAdd = () => {
         const div = L.DomUtil.create('div', 'map-legend');
-        div.innerHTML = `
-            <strong>Performance:</strong>
-            <ul>
-                <li><span style="background: hsl(0, 100%, 45%)"></span>Low</li>
-                <li><span style="background: hsl(60, 100%, 45%)"></span>Medium</li>
-                <li><span style="background: hsl(120, 100%, 45%)"></span>High</li>
-            </ul>
-        `;
+        div.innerHTML = '<strong>Station Metric</strong><div class="legend-bar"></div><div class="legend-ends"><span>Lower</span><span>Higher</span></div><div style="margin-top:4px;color:var(--muted);">Click any dot for time series</div>';
         return div;
     };
     legend.addTo(map);
 
-    // Toggle control panel with touch support
-    function toggleControlPanel() {
-        isControlExpanded = !isControlExpanded;
-        if (isControlExpanded) {
-            controlContainer.classList.remove('collapsed');
-            controlToggle.innerHTML = '☰';
-        } else {
-            controlContainer.classList.add('collapsed');
-            controlToggle.innerHTML = '›';
-        }
-    }
-    
-    controlToggle.addEventListener('click', toggleControlPanel);
-    controlToggle.addEventListener('touchstart', function(e) {
-        e.preventDefault();
-        toggleControlPanel();
-    }, { passive: false });
-
-    // Load station data
-    Papa.parse("full_df_scores.csv", {
-        download: true,
-        header: true,
-        dynamicTyping: true,
-        complete: function(results) {
-            stationData = results.data.filter(function(station) {
-                return !isNaN(station.lat) && !isNaN(station.lon);
-            });
+    Papa.parse('full_df_scores.csv', {
+        download: true, header: true, dynamicTyping: true,
+        complete: (results) => {
+            stationData = results.data.filter(s => s.Station_Name && !isNaN(s.lat) && !isNaN(s.lon));
             updateMarkers();
-            loadingElement.style.display = "none";
+            loadingElement.style.display = 'none';
         }
     });
 
-    // Event listeners with debounce for search
-    let searchDebounce;
-    slider.addEventListener("input", updateSliderDisplay);
-    slider.addEventListener("change", updateMarkers);
-    metricSelect.addEventListener("change", updateMetricSettings);
-    searchInput.addEventListener("input", function() {
-        clearTimeout(searchDebounce);
-        searchDebounce = setTimeout(searchStations, 300);
-    });
-
-    function searchStations() {
-        const query = searchInput.value.toLowerCase().trim();
-        if (!query) return;
-
-        const found = stationData.find(function(station) {
-            return station.Station_Name.toLowerCase().includes(query);
-        });
-        
-        if (found) {
-            map.setView([found.lat, found.lon], 12);
-        }
-    }
-
-    function updateSliderDisplay() {
-        sliderValueDisplay.textContent = parseFloat(slider.value).toFixed(2);
-    }
-
-    function updateMetricSettings() {
-        const metric = metricSelect.value;
-        if (metric === "Count") {
-            slider.min = 0;
-            slider.max = 5000;
-            slider.step = 100;
-            slider.value = 5000;
-        } else if (metric === "FRI") {
-            slider.min = 0;
-            slider.max = 3;
-            slider.step = 0.01;
-            slider.value = 3;
-        } else {
-            slider.min = 0;
-            slider.max = 1;
-            slider.step = 0.01;
-            slider.value = 1;
-        }
-        updateSliderDisplay();
+    slider.addEventListener('input', () => {
+        sliderValueDisplay.textContent = metricSelect.value === 'Count' ? Math.round(slider.value) : parseFloat(slider.value).toFixed(2);
         updateMarkers();
+    });
+
+    metricSelect.addEventListener('change', () => {
+        const m = metricSelect.value;
+        if (m === 'Count') {
+            slider.min = 0; slider.max = 5000; slider.step = 100; slider.value = 0;
+            sliderLabel.textContent = 'Min Events';
+            sliderValueDisplay.textContent = '0';
+        } else if (m === 'FRI') {
+            slider.min = 0; slider.max = 1; slider.step = 0.02; slider.value = 1;
+            sliderLabel.textContent = 'Max FRI';
+            sliderValueDisplay.textContent = '1.00';
+        } else if (HIGHER_IS_BETTER.has(m)) {
+            slider.min = 0; slider.max = 1; slider.step = 0.02; slider.value = 0;
+            sliderLabel.textContent = 'Min ' + m;
+            sliderValueDisplay.textContent = '0.00';
+        } else {
+            slider.min = 0; slider.max = 1; slider.step = 0.02; slider.value = 1;
+            sliderLabel.textContent = 'Max ' + m;
+            sliderValueDisplay.textContent = '1.00';
+        }
+        updateMarkers();
+    });
+
+    searchInput.addEventListener('input', () => {
+        const q = searchInput.value.trim().toLowerCase();
+        if (!q) { searchResults.classList.remove('open'); searchResults.innerHTML = ''; return; }
+        const matches = stationData.filter(s => String(s.Station_Name).toLowerCase().includes(q)).slice(0, 8);
+        if (!matches.length) { searchResults.classList.remove('open'); return; }
+        searchResults.innerHTML = matches.map(s =>
+            `<div class="search-item" data-st="${s.Station_Name}"><span>${s.Station_Name}</span><span style="font-family:'Space Mono',monospace;color:var(--accent)">F1 ${Number(s.F1).toFixed(2)}</span></div>`
+        ).join('');
+        searchResults.classList.add('open');
+        searchResults.querySelectorAll('.search-item').forEach(el => {
+            el.addEventListener('click', () => {
+                const st = stationData.find(x => x.Station_Name === el.dataset.st);
+                if (st) {
+                    searchResults.classList.remove('open');
+                    searchInput.value = st.Station_Name;
+                    map.setView([st.lat, st.lon], 8);
+                    showStationDetails(st);
+                }
+            });
+        });
+    });
+
+    function getColor(value, metric) {
+        const max = metric === 'Count' ? 6500 : 1;
+        const norm = Math.max(0, Math.min(1, value / max));
+        const score = HIGHER_IS_BETTER.has(metric) ? norm : (1 - norm);
+        const hue = Math.round(score * 125);
+        return `hsl(${hue}, 82%, 52%)`;
     }
 
     function updateMarkers() {
         markerGroup.clearLayers();
         const threshold = parseFloat(slider.value);
         const metric = metricSelect.value;
+        let shown = 0;
+        const f1s = [];
 
-        stationData.forEach(function(station) {
-            const value = station[metric];
-            if (value !== null && !isNaN(value)) {
-                const shouldShow = metric === "Count" ? value >= threshold : value <= threshold;
-                if (shouldShow) {
-                    const marker = L.circleMarker([station.lat, station.lon], {
-                        radius: window.innerWidth < 480 ? 10 : 8,
-                        color: getColor(value, metric),
-                        fillColor: getColor(value, metric),
-                        fillOpacity: 0.8,
-                        weight: 1.5
-                    });
+        stationData.forEach(station => {
+            const val = station[metric];
+            if (val === null || isNaN(val)) return;
+            const pass = HIGHER_IS_BETTER.has(metric) ? val >= threshold : val <= threshold;
+            if (!pass) return;
+            shown++;
+            if (!isNaN(station.F1)) f1s.push(station.F1);
 
-                    marker.on('click', function() {
-                        if (isControlExpanded) {
-                            isControlExpanded = false;
-                            controlContainer.classList.add('collapsed');
-                            controlToggle.innerHTML = '›';
-                        }
-                        showStationDetails(station);
-                    });
-                    
-                    // Add touch event for mobile
-                    marker.on('touchstart', function(e) {
-                        e.originalEvent.preventDefault();
-                        this.fire('click');
-                    });
-                    
-                    marker.bindTooltip(station.Station_Name, { 
-                        permanent: false, 
-                        direction: 'top',
-                        className: 'station-tooltip'
-                    });
-                    markerGroup.addLayer(marker);
-                }
-            }
-        });
-    }
-
-    function getColor(value, metric) {
-        const max = parseFloat(slider.max);
-        const normalized = Math.min(1, value / max);
-        const hue = metric === "Count" ? (120 - (normalized * 120)) : (normalized * 120);
-        return 'hsl(' + hue + ', 100%, 45%)';
-    }
-
-    function showStationDetails(station) {
-        loadingElement.style.display = "block";
-        loadingElement.innerHTML = '<h3>Loading ' + station.Station_Name + ' Data</h3>';
-        lastShownStation = station;
-        
-        Promise.all([
-            loadCSV('station_plots/' + station.Station_Name + '.csv'),
-            loadCSV('precip/' + station.Station_Name + '.csv')
-        ]).then(function(results) {
-            loadingElement.style.display = "none";
-            if (currentPopup) {
-                map.closePopup(currentPopup);
-            }
-            
-            currentPopup = L.popup({ 
-                maxWidth: Math.min(window.innerWidth * 0.95, 650),
-                className: 'station-popup',
-                autoPan: true,
-                autoPanPaddingTopLeft: [20, 20],
-                autoPanPaddingBottomRight: [20, 20]
-            })
-            .setLatLng([station.lat, station.lon])
-            .setContent(createPopupHTML(station))
-            .openOn(map);
-            
-            currentPopup.on('remove', function() {
-                if (!isControlExpanded) {
-                    isControlExpanded = true;
-                    controlContainer.classList.remove('collapsed');
-                    controlToggle.innerHTML = '☰';
-                }
+            const color = getColor(val, metric);
+            const marker = L.circleMarker([station.lat, station.lon], {
+                radius: 6, color: '#08111f', weight: 1, fillColor: color, fillOpacity: 0.88
             });
-            
-            setTimeout(function() {
-                renderAllCharts(station.Station_Name, results[0], results[1]);
-                document.querySelector('.close-btn').addEventListener('click', function() {
-                    map.closePopup(currentPopup);
-                });
-            }, 100);
+            marker.bindTooltip(`${station.Station_Name} · ${metric}: ${metric === 'Count' ? val : Number(val).toFixed(2)}`, { direction: 'top' });
+            marker.on('click', () => showStationDetails(station));
+            markerGroup.addLayer(marker);
         });
+
+        f1s.sort((a, b) => a - b);
+        const med = f1s.length ? f1s[Math.floor(f1s.length / 2)].toFixed(2) : '—';
+        ctrlStats.textContent = `Showing ${shown} / ${stationData.length} stations · Median F1: ${med}`;
     }
 
     function loadCSV(url) {
-        return new Promise(function(resolve) {
+        return new Promise((resolve) => {
             Papa.parse(url, {
-                download: true,
-                header: true,
-                dynamicTyping: true,
-                complete: function(results) {
-                    resolve(results.data);
-                }
+                download: true, header: true, dynamicTyping: true,
+                complete: (res) => resolve(res.data),
+                error: () => resolve([])
             });
         });
     }
 
-    function createPopupHTML(station) {
-        return '<div class="popup-content">' +
-                '<div class="popup-header">' +
-                    '<h3 class="popup-title">' + station.Station_Name + '</h3>' +
-                    '<span class="close-btn" title="Close">&times;</span>' +
-                '</div>' +
-                '<div class="station-info">' +
-                    '<p>' +
-                        '<strong>Location:</strong> ' + (station.lat ? station.lat.toFixed(4) : '') + ', ' + (station.lon ? station.lon.toFixed(4) : '') + '<br>' +
-                        '<strong>Elevation:</strong> ' + (station.height || 'N/A') + ' m<br>' +
-                        '<strong>Performance:</strong> F1 ' + (station.F1 ? station.F1.toFixed(2) : 'N/A') + ' | ' +
-                        'TFR ' + (station.TFR ? station.TFR.toFixed(2) : 'N/A') + ' | Count ' + (station.Count || 'N/A') +
-                    '</p>' +
-                '</div>' +
-                '<div class="chart-container"><canvas id="precip-chart-' + station.Station_Name + '"></canvas></div>' +
-                '<div class="chart-container"><canvas id="truth-chart-' + station.Station_Name + '"></canvas></div>' +
-                '<div class="chart-container"><canvas id="lstm-chart-' + station.Station_Name + '"></canvas></div>' +
-                '<div class="chart-container"><canvas id="unet-chart-' + station.Station_Name + '"></canvas></div>' +
-                '<div class="chart-container"><canvas id="xgb-chart-' + station.Station_Name + '"></canvas></div>' +
-            '</div>';
+    function showStationDetails(station) {
+        dTitle.textContent = `Station ${station.Station_Name}`;
+        dSub.textContent = `${station.lat.toFixed(3)}°N, ${station.lon.toFixed(3)}°E · Elev. ${station.height ? Math.round(station.height) + ' m' : 'N/A'}`;
+        drawerBody.innerHTML = '<p style="color:var(--muted);font-size:13px;">Loading station time series&hellip;</p>';
+        drawer.classList.add('open');
+
+        Promise.all([
+            loadCSV('station_plots/' + station.Station_Name + '.csv'),
+            loadCSV('precip/' + station.Station_Name + '.csv')
+        ]).then(([modelData, precipData]) => {
+            drawerBody.innerHTML = `
+                <div class="kpi-row">
+                    <div class="kpi"><div class="kpi-v">${station.F1 != null ? station.F1.toFixed(2) : '—'}</div><div class="kpi-l">F1 Score</div></div>
+                    <div class="kpi"><div class="kpi-v">${station.TFR != null ? station.TFR.toFixed(2) : '—'}</div><div class="kpi-l">TFR</div></div>
+                    <div class="kpi"><div class="kpi-v">${station.FFR != null ? station.FFR.toFixed(2) : '—'}</div><div class="kpi-l">FFR</div></div>
+                    <div class="kpi"><div class="kpi-v">${station.Count || '—'}</div><div class="kpi-l">Samples</div></div>
+                </div>
+                <div class="chart-card"><canvas id="c-precip"></canvas></div>
+                <div class="chart-card"><canvas id="c-truth"></canvas></div>
+                <div class="chart-card"><canvas id="c-lstm"></canvas></div>
+                <div class="chart-card"><canvas id="c-unet"></canvas></div>
+                <div class="chart-card"><canvas id="c-xgb"></canvas></div>
+            `;
+            renderAllCharts(modelData, precipData);
+        });
     }
 
-    function renderAllCharts(stationName, modelData, precipData) {
-        allCharts.forEach(function(chart) {
-            chart.destroy();
-        });
+    function renderAllCharts(modelData, precipData) {
+        allCharts.forEach(c => c.destroy());
         allCharts = [];
 
-        var modelTimes = modelData.map(d => d.Epoch_Time).filter(Boolean);
-        var precipTimes = precipData.map(d => d.Epoch_Time).filter(Boolean);
-
-        var allTimes = [...new Set([...modelTimes, ...precipTimes])].sort();
-        var timeRange = allTimes.length > 0 ? {
-            min: allTimes[0],
-            max: allTimes[allTimes.length - 1]
-        } : null;
-
-        if (!timeRange) return;
-
-        var displayTimes = formatTimeLabels(allTimes, timeRange);
-
-        // Precipitation Chart (unchanged as requested)
-        var precipValues = [];
-        var precipLabels = [];
-
-        precipData.forEach(row => {
-            if (row.Epoch_Time) {
-                precipLabels.push(row.Epoch_Time);
-                precipValues.push(parseFloat(row.Rolling_Sum) || 0);
-            }
+        const pLabels = [], pVals = [];
+        precipData.forEach(r => {
+            if (r.Epoch_Time) { pLabels.push(String(r.Epoch_Time)); pVals.push(parseFloat(r.Rolling_Sum) || 0); }
         });
+        if (pLabels.length) {
+            allCharts.push(makeChart('c-precip', 'ERA5 Rolling Precipitation (mm)', pLabels, pVals, '#2563eb', false));
+        }
 
-        allCharts.push(renderChart({
-            canvasId: 'precip-chart-' + stationName,
-            type: 'bar',
-            label: "Precipitation",
-            labels: precipLabels,
-            data: precipValues,
-            color: 'rgba(31, 119, 180, 1)',
-            yTitle: 'Precipitation (mm)',
-            scales: {
-                x: {
-                    type: 'category',
-                    display: true,
-                    ticks: {
-                        callback: function(value, index) {
-                            if (index % Math.ceil(precipLabels.length / 5) === 0 || index === precipLabels.length - 1) {
-                                return precipLabels[index].split(' ')[0];
-                            }
-                            return '';
-                        },
-                        maxRotation: 0,
-                        font: { size: 10 }
-                    },
-                    grid: { display: false }
-                },
-                y: { 
-                    beginAtZero: true,
-                    suggestedMax: Math.max(50, Math.max(...precipValues) * 1.2)
-                }
-            },
-            borderWidth: 0,
-            barThickness: 'flex',
-            maxBarThickness: 20
-        }));
-
-        // Model charts (unchanged as requested)
-        var charts = [
-            { id: 'truth-chart-' + stationName, label: "Ground Truth", data: modelData, field: 'true_label' },
-            { id: 'lstm-chart-' + stationName, label: "LSTM Predictions", data: modelData, field: 'Predicted_lstm' },
-            { id: 'unet-chart-' + stationName, label: "UNet Predictions", data: modelData, field: 'Predicted_nn' },
-            { id: 'xgb-chart-' + stationName, label: "XGBoost Predictions", data: modelData, field: 'Predicted_Binary' }
+        const series = [
+            ['c-truth', 'Ground Truth (Heavy Rain)', 'true_label', '#1e293b'],
+            ['c-lstm',  'LSTM Predictions', 'Predicted_lstm', '#7c3aed'],
+            ['c-unet',  'U-Net Predictions', 'Predicted_nn', '#16a34a'],
+            ['c-xgb',   'XGBoost Predictions', 'Predicted_Binary', '#dc2626']
         ];
-
-        charts.forEach(function(config) {
-            var chartData = [];
-            var chartLabels = [];
-
-            config.data.forEach(row => {
-                if (row.Epoch_Time) {
-                    chartLabels.push(row.Epoch_Time);
-                    chartData.push(parseFloat(row[config.field]) || 0);
-                }
+        series.forEach(([id, label, field, color]) => {
+            const labels = [], vals = [];
+            modelData.forEach(r => {
+                if (r.Epoch_Time) { labels.push(String(r.Epoch_Time)); vals.push(parseFloat(r[field]) || 0); }
             });
+            if (labels.length) allCharts.push(makeChart(id, label, labels, vals, color, true));
+        });
+    }
 
-            allCharts.push(renderChart({
-                canvasId: config.id,
-                type: 'bar',
-                label: config.label,
-                labels: chartLabels,
-                data: chartData,
-                color: config.color || getModelColor(config.label),
+    function makeChart(canvasId, label, labels, data, color, isBinary) {
+        const ctx = document.getElementById(canvasId).getContext('2d');
+        const step = Math.max(1, Math.ceil(labels.length / 5));
+        return new Chart(ctx, {
+            type: 'bar',
+            data: { labels, datasets: [{ label, data, backgroundColor: color, borderWidth: 0, maxBarThickness: 14 }] },
+            options: {
+                responsive: true, maintainAspectRatio: false, animation: false,
                 scales: {
                     x: {
-                        type: 'category',
-                        display: true,
+                        grid: { display: false },
                         ticks: {
-                            callback: function(value, index) {
-                                if (index % Math.ceil(chartLabels.length / 5) === 0 || index === chartLabels.length - 1) {
-                                    return chartLabels[index].split(' ')[0];
-                                }
-                                return '';
-                            },
-                            maxRotation: 0,
-                            font: { size: 10 }
-                        },
-                        grid: { display: false }
-                    },
-                    y: { 
-                        min: -0.1,
-                        max: 1.1,
-                        ticks: {
-                            callback: function(value) {
-                                if (value === 1) return 'Active';
-                                if (value === 0) return 'Inactive';
-                                return '';
-                            },
-                            font: { size: 10 }
+                            maxRotation: 0, font: { size: 9 },
+                            callback: (val, idx) => (idx % step === 0 || idx === labels.length - 1) ? labels[idx].split(' ')[0] : ''
                         }
-                    }
+                    },
+                    y: isBinary
+                        ? { min: 0, max: 1.1, ticks: { stepSize: 1, font: { size: 9 }, callback: v => v === 1 ? 'Rain' : v === 0 ? 'Dry' : '' } }
+                        : { beginAtZero: true, ticks: { font: { size: 9 } } }
                 },
-                borderWidth: 0,
-                barThickness: 'flex',
-                maxBarThickness: 20
-            }));
-        });
-    }
-
-    function getModelColor(modelName) {
-        const colors = {
-            'Ground Truth': 'rgba(46, 46, 46, 1)',
-            'LSTM Predictions': 'rgba(148, 103, 189, 1)',
-            'UNet Predictions': 'rgba(44, 160, 44, 1)',
-            'XGBoost Predictions': 'rgba(214, 39, 40, 1)'
-        };
-        return colors[modelName] || 'rgba(31, 119, 180, 1)';
-    }
-
-    function formatTimeLabels(times, timeRange) {
-        if (times.length === 0) return [];
-
-        const step = Math.max(1, Math.floor(times.length / 5));
-
-        return times.map((time, index) => {
-            return (index === 0 || index === times.length - 1 || index % step === 0) 
-                ? time.split(' ')[0]
-                : '';
-        });
-    }
-
-    function renderChart(config) {
-        var ctx = document.getElementById(config.canvasId).getContext('2d');
-
-        var chartData = config.data.map(function(value, index) {
-            return {
-                x: config.labels[index],
-                y: value
-            };
-        });
-
-        return new Chart(ctx, {
-            type: config.type,
-            data: {
-                labels: config.labels,
-                datasets: [{
-                    label: config.label,
-                    data: chartData,
-                    backgroundColor: config.color,
-                    borderColor: config.color,
-                    borderWidth: config.borderWidth || 0.5,
-                    barPercentage: 0.8,
-                    categoryPercentage: 0.9,
-                    maxBarThickness: config.maxBarThickness || 20,
-                    barThickness: config.barThickness || 'flex',
-                    pointRadius: 0
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                scales: config.scales,
                 plugins: {
-                    legend: {
-                        display: true,
-                        position: 'top',
-                        labels: { 
-                            font: { 
-                                size: window.innerWidth < 480 ? 10 : 12 
-                            },
-                            boxWidth: 12,
-                            padding: 10
-                        }
-                    },
-                    tooltip: {
-                        callbacks: {
-                            label: function(context) {
-                                if (config.type === 'line') {
-                                    return config.label + ': ' + (context.parsed.y === 1 ? 'Active' : 'Inactive');
-                                }
-                                return config.label + ': ' + context.parsed.y.toFixed(3) + (config.yTitle && config.yTitle.includes('mm') ? ' mm' : '');
-                            }
-                        }
-                    }
+                    legend: { display: true, position: 'top', labels: { boxWidth: 10, padding: 6, font: { size: 11 } } }
                 }
             }
         });
     }
-
-    // Handle orientation changes
-    window.addEventListener('orientationchange', function() {
-        if (currentPopup) {
-            map.closePopup(currentPopup);
-            setTimeout(() => {
-                if (lastShownStation) {
-                    showStationDetails(lastShownStation);
-                }
-            }, 100);
-        }
-    });
     </script>
 </body>
 </html>
